@@ -607,6 +607,9 @@ importers:
       node-opcua-service-call:
         specifier: 2.190.0
         version: link:../node-opcua-service-call
+      node-opcua-service-filter:
+        specifier: 2.192.0
+        version: link:../node-opcua-service-filter
       node-opcua-service-history:
         specifier: 2.190.0
         version: link:../node-opcua-service-history
@@ -659,9 +662,6 @@ importers:
       node-opcua-schemas:
         specifier: 2.190.0
         version: link:../node-opcua-schemas
-      node-opcua-service-filter:
-        specifier: 2.192.0
-        version: link:../node-opcua-service-filter
       node-opcua-test-fixtures:
         specifier: 2.184.0
         version: link:../node-opcua-test-fixtures

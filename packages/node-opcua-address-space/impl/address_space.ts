@@ -9,6 +9,7 @@ import type {
     ConditionRefreshScope,
     IEventData,
     IHistoricalDataNodeOptions,
+    IHistoricalEventNodeOptions,
     ISessionContext,
     MethodCallInterceptor,
     RaiseEventData,
@@ -68,7 +69,8 @@ import {
     AddressSpace_installHistoricalDataNode,
     createDetachedHistorian
 } from "./historical_access/address_space_historical_data_node.js";
-import { historizerFactoryHolder } from "./historizer_factory.js";
+import { AddressSpace_installHistoricalEventNode } from "./historical_access/address_space_historical_event_node.js";
+import { eventHistorianFactoryHolder, historizerFactoryHolder, type IEventHistorianFactory } from "./historizer_factory.js";
 import { isNonEmptyQualifiedName, NamespaceImpl } from "./namespace_impl.js";
 import type { NamespacePrivate } from "./namespace_private.js";
 import { nodeIdKey, ReferenceImpl } from "./reference_impl.js";
@@ -190,6 +192,17 @@ export class AddressSpaceImpl implements AddressSpacePrivate {
         historizerFactoryHolder.factory = factory;
     }
 
+    /**
+     * Creates the event historian of a notifier node that `installHistoricalEventNode`
+     * gets without a historian of its own. Defaults to the in-memory EventHistorian.
+     */
+    public static get eventHistorianFactory(): IEventHistorianFactory | undefined {
+        return eventHistorianFactoryHolder.factory;
+    }
+    public static set eventHistorianFactory(factory: IEventHistorianFactory | undefined) {
+        eventHistorianFactoryHolder.factory = factory;
+    }
+
     public static create(): AddressSpaceImpl {
         return new AddressSpaceImpl();
     }
@@ -241,6 +254,7 @@ export class AddressSpaceImpl implements AddressSpacePrivate {
         return ordinal;
     }
     public historizingNodes: Set<UAVariable> = new Set();
+    public historizingEventNodes: Set<UAObject> = new Set();
     public _condition_refresh_in_progress = false;
     /**
      * the Subscription (and, for ConditionRefresh2, the MonitoredItem) the refresh in progress
@@ -417,6 +431,11 @@ export class AddressSpaceImpl implements AddressSpacePrivate {
                 if (node.nodeId.namespace === index) {
                     this.historizingNodes.delete(node);
                 }
+            }
+        }
+        for (const node of [...this.historizingEventNodes]) {
+            if (node.nodeId.namespace === index) {
+                this.historizingEventNodes.delete(node);
             }
         }
 
@@ -1457,6 +1476,16 @@ export class AddressSpaceImpl implements AddressSpacePrivate {
      */
     public installHistoricalDataNode(node: UAVariable, options?: IHistoricalDataNodeOptions): void {
         AddressSpace_installHistoricalDataNode.call(this, node as UAVariableImpl, options);
+    }
+
+    /**
+     * Install event history on a notifier UAObject.
+     *
+     * After this call, HistoryRead(ReadEventDetails) on the node is dispatched to the
+     * configured IEventHistorian (see `i_event_historian.ts` in node-opcua-address-space-base).
+     */
+    public installHistoricalEventNode(node: UAObject, options?: IHistoricalEventNodeOptions): void {
+        AddressSpace_installHistoricalEventNode.call(this, node, options);
     }
 
     // -- Alarms & Conditions  -----------------------------------------------------------------------------------------

@@ -8,6 +8,7 @@ import {
     type CloneExtraInfo,
     type CloneFilter,
     type CloneOptions,
+    type ContinuationData,
     defaultCloneFilter,
     EventNotifierFlags,
     type EventTypeLike,
@@ -30,7 +31,15 @@ import { getCurrentClock } from "node-opcua-date-time";
 import { make_errorLog } from "node-opcua-debug";
 import { NodeId } from "node-opcua-nodeid";
 import type { NumericRange } from "node-opcua-numeric-range";
-import { StatusCodes } from "node-opcua-status-code";
+import { type CallbackT, StatusCodes } from "node-opcua-status-code";
+import {
+    type HistoryReadDetails,
+    HistoryReadResult,
+    type ReadAtTimeDetails,
+    type ReadEventDetails,
+    type ReadProcessedDetails,
+    type ReadRawModifiedDetails
+} from "node-opcua-types";
 import { DataType } from "node-opcua-variant";
 import { apply_condition_refresh, type ConditionRefreshCache } from "./apply_condition_refresh.js";
 import { BaseNodeImpl, type InternalBaseNodeOptions } from "./base_node_impl.js";
@@ -155,6 +164,83 @@ export class UAObjectImpl<T extends UAObjectEvents & ListenerSignature<T> = UAOb
 
     public setEventNotifier(eventNotifierFlags: EventNotifierFlags): void {
         this._eventNotifier = eventNotifierFlags;
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // History (Events)
+    //
+    // Wired up by AddressSpace#installHistoricalEventNode. Until then `_historyRead` is undefined
+    // and `historyRead` returns BadHistoryOperationUnsupported.
+    // ---------------------------------------------------------------------------------------------
+
+    public _historyRead?: (
+        context: ISessionContext,
+        historyReadDetails:
+            | HistoryReadDetails
+            | ReadRawModifiedDetails
+            | ReadEventDetails
+            | ReadProcessedDetails
+            | ReadAtTimeDetails,
+        indexRange: NumericRange | null,
+        dataEncoding: QualifiedNameLike | null,
+        continuationData: ContinuationData,
+        callback: CallbackT<HistoryReadResult>
+    ) => void;
+
+    public historyRead(
+        context: ISessionContext,
+        historyReadDetails:
+            | HistoryReadDetails
+            | ReadRawModifiedDetails
+            | ReadEventDetails
+            | ReadProcessedDetails
+            | ReadAtTimeDetails,
+        indexRange: NumericRange | null,
+        dataEncoding: QualifiedNameLike | null,
+        continuationData: ContinuationData
+    ): Promise<HistoryReadResult>;
+    public historyRead(
+        context: ISessionContext,
+        historyReadDetails:
+            | HistoryReadDetails
+            | ReadRawModifiedDetails
+            | ReadEventDetails
+            | ReadProcessedDetails
+            | ReadAtTimeDetails,
+        indexRange: NumericRange | null,
+        dataEncoding: QualifiedNameLike | null,
+        continuationData: ContinuationData,
+        callback: CallbackT<HistoryReadResult>
+    ): void;
+    public historyRead(
+        context: ISessionContext,
+        historyReadDetails:
+            | HistoryReadDetails
+            | ReadRawModifiedDetails
+            | ReadEventDetails
+            | ReadProcessedDetails
+            | ReadAtTimeDetails,
+        indexRange: NumericRange | null,
+        dataEncoding: QualifiedNameLike | null,
+        continuationData: ContinuationData,
+        callback?: CallbackT<HistoryReadResult>
+    ): Promise<HistoryReadResult> | undefined {
+        if (!callback) {
+            return new Promise<HistoryReadResult>((resolve, reject) => {
+                this.historyRead(context, historyReadDetails, indexRange, dataEncoding, continuationData, (err, result) => {
+                    if (err) {
+                        return reject(err);
+                    }
+                    resolve(result as HistoryReadResult);
+                });
+            });
+        }
+        if (typeof this._historyRead !== "function") {
+            callback(null, new HistoryReadResult({ statusCode: StatusCodes.BadHistoryOperationUnsupported }));
+            return undefined;
+        }
+        this._historyRead(context, historyReadDetails, indexRange, dataEncoding, continuationData, callback);
+        return undefined;
     }
 
     /**

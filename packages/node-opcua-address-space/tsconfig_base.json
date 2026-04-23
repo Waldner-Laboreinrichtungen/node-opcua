@@ -78,6 +78,9 @@
             "path": "../node-opcua-service-call"
         },
         {
+            "path": "../node-opcua-service-filter"
+        },
+        {
             "path": "../node-opcua-service-history"
         },
         {

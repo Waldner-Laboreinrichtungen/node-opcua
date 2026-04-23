@@ -43,6 +43,9 @@ export interface IAddressSpace {
 
     historizingNodes?: Set<UAVariable>;
 
+    /** The notifier objects that `installHistoricalEventNode` has given an event historian. */
+    historizingEventNodes?: Set<UAObject>;
+
     /**
      * Called once a Variable has been turned into a HistoricalDataNode by
      * `installHistoricalDataNode`, after the node has been recorded in `historizingNodes`.

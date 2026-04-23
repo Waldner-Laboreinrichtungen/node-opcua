@@ -97,10 +97,12 @@ export {
     type IHistoryReadTarget,
     VariableHistorian
 } from "../impl/historical_access/address_space_historical_data_node.js";
+export { EventHistorian } from "../impl/historical_access/address_space_historical_event_node.js";
 export {
     installReadProcessedDetails,
     type ReadProcessedDetailsFunc
 } from "../impl/historical_access/read_processed_details_hook.js";
+export type { IEventHistorianFactory } from "../impl/historizer_factory.js";
 /** @internal */
 export { isNonEmptyQualifiedName, NamespaceImpl } from "../impl/namespace_impl.js";
 export type { ConstructNodeIdOptions } from "../impl/nodeid_manager.js";

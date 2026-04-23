@@ -1,6 +1,7 @@
 /**
  * @module node-opcua-address-space
  */
+import type { IEventHistorian, IEventHistorianOptions, UAObject } from "node-opcua-address-space-base";
 import type { IHistorizerFactory } from "../api/address_space_ts.js";
 
 /**
@@ -15,3 +16,19 @@ import type { IHistorizerFactory } from "../api/address_space_ts.js";
  * @internal
  */
 export const historizerFactoryHolder: { factory?: IHistorizerFactory } = {};
+
+/**
+ * Creates the IEventHistorian of a notifier node when `installHistoricalEventNode` gets no
+ * historian of its own.
+ */
+export interface IEventHistorianFactory {
+    create(node: UAObject, options: IEventHistorianOptions): IEventHistorian;
+}
+
+/**
+ * Where the event historian factory lives: `AddressSpace.eventHistorianFactory` reads and
+ * writes it here, for the same reason as `historizerFactoryHolder`.
+ *
+ * @internal
+ */
+export const eventHistorianFactoryHolder: { factory?: IEventHistorianFactory } = {};

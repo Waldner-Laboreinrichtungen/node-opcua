@@ -1,3 +1,10 @@
+## Unreleased
+
+  - address-space: `addressSpace.installHistoricalEventNode(node, { historian })` gives a notifier object event history
+    (OPC 10000-11). `HistoryRead` with `ReadEventDetails` on the object reads the events that went through it. Without
+    a historian of its own, the node keeps the events in memory. A `historyRead` on an object without event history
+    gives `BadHistoryOperationUnsupported`.
+
 ## Release 2.192.0
 
   - alarms: new `supportsBranches` option. When set to `false`, an alarm that goes inactive while it is not acknowledged keeps its unacknowledged state and raises one event instead of creating a branch (OPC 10000-9, 5.5.2: branches are optional). (#1967)

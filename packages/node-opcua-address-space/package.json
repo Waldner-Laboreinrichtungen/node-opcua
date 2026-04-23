@@ -46,6 +46,7 @@
         "node-opcua-pseudo-session": "2.190.0",
         "node-opcua-service-browse": "2.190.0",
         "node-opcua-service-call": "2.190.0",
+        "node-opcua-service-filter": "2.192.0",
         "node-opcua-service-history": "2.190.0",
         "node-opcua-service-translate-browse-path": "2.190.0",
         "node-opcua-service-write": "2.190.0",
@@ -65,7 +66,6 @@
         "node-opcua-nodesets": "2.189.0",
         "node-opcua-packet-analyzer": "2.190.0",
         "node-opcua-schemas": "2.190.0",
-        "node-opcua-service-filter": "2.192.0",
         "node-opcua-test-fixtures": "2.184.0",
         "node-opcua-test-helpers": "2.189.0"
     },
