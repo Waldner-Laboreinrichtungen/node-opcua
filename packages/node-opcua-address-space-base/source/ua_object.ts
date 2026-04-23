@@ -1,12 +1,22 @@
-import type { Byte, DateTime, Int16, Int32, SByte, UAString, UInt16, UInt32 } from "node-opcua-basic-types";
-import type { LocalizedTextLike, NodeClass, QualifiedNameOptions } from "node-opcua-data-model";
+import type { Byte, CallbackT, DateTime, Int16, Int32, SByte, UAString, UInt16, UInt32 } from "node-opcua-basic-types";
+import type { LocalizedTextLike, NodeClass, QualifiedNameLike, QualifiedNameOptions } from "node-opcua-data-model";
 import type { ExtensionObject } from "node-opcua-extension-object";
 import type { NodeId } from "node-opcua-nodeid";
+import type { NumericRange } from "node-opcua-numeric-range";
 import type { StatusCode } from "node-opcua-status-code";
+import type {
+    HistoryReadDetails,
+    HistoryReadResult,
+    ReadAtTimeDetails,
+    ReadEventDetails,
+    ReadProcessedDetails,
+    ReadRawModifiedDetails
+} from "node-opcua-types";
 import type { DataType, Variant, VariantArrayType } from "node-opcua-variant";
 import type { BaseNode, BaseNodeEvents, IPropertyAndComponentHolder, ListenerSignature } from "./base_node.js";
 import type { CloneExtraInfo, CloneFilter, CloneOptions } from "./clone_options.js";
 import type { EventNotifierFlags } from "./event_notifier_flags.js";
+import type { ContinuationData, ISessionContext } from "./session_context.js";
 import type { UAEventType } from "./ua_event_type.js";
 import type { UAMethod } from "./ua_method.js";
 import type { UAObjectType } from "./ua_object_type.js";
@@ -189,4 +199,56 @@ export interface UAObject<T extends UAObjectEvents & ListenerSignature<T> = UAOb
     setEventNotifier(eventNotifierFlags: EventNotifierFlags): void;
 
     clone(options: CloneOptions, optionalFilter?: CloneFilter, extraInfo?: CloneExtraInfo): UAObject;
+
+    /**
+     * Historical Access for Events.
+     *
+     * Installed by `addressSpace.installHistoricalEventNode(node, { historian })`.
+     * Undefined on plain UAObjects: only present when an event historian has been
+     * wired up. The server-side dispatcher (AddressSpaceAccessor.historyReadNode)
+     * treats a missing `_historyRead` as `BadHistoryOperationUnsupported`.
+     */
+    _historyRead?(
+        context: ISessionContext,
+        historyReadDetails:
+            | HistoryReadDetails
+            | ReadRawModifiedDetails
+            | ReadEventDetails
+            | ReadProcessedDetails
+            | ReadAtTimeDetails,
+        indexRange: NumericRange | null,
+        dataEncoding: QualifiedNameLike | null,
+        continuationData: ContinuationData,
+        callback: CallbackT<HistoryReadResult>
+    ): void;
+
+    /**
+     * Public history read entry point. Overload-compatible with UAVariable.historyRead.
+     * Returns a Promise if no callback is supplied.
+     */
+    historyRead(
+        context: ISessionContext,
+        historyReadDetails:
+            | HistoryReadDetails
+            | ReadRawModifiedDetails
+            | ReadEventDetails
+            | ReadProcessedDetails
+            | ReadAtTimeDetails,
+        indexRange: NumericRange | null,
+        dataEncoding: QualifiedNameLike | null,
+        continuationData: ContinuationData
+    ): Promise<HistoryReadResult>;
+    historyRead(
+        context: ISessionContext,
+        historyReadDetails:
+            | HistoryReadDetails
+            | ReadRawModifiedDetails
+            | ReadEventDetails
+            | ReadProcessedDetails
+            | ReadAtTimeDetails,
+        indexRange: NumericRange | null,
+        dataEncoding: QualifiedNameLike | null,
+        continuationData: ContinuationData,
+        callback: CallbackT<HistoryReadResult>
+    ): void;
 }

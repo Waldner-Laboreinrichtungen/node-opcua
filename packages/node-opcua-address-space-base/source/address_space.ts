@@ -7,6 +7,7 @@ import type { DataType, Variant, VariantByteString } from "node-opcua-variant";
 //
 import type { AddReferenceOpts, BaseNode } from "./base_node.js";
 import type { IEventData } from "./i_event_data.js";
+import type { IHistoricalEventNodeOptions } from "./i_event_historian.js";
 import type { INamespace } from "./namespace.js";
 import type { ISessionContext } from "./session_context.js";
 import type { UADataType } from "./ua_data_type.js";
@@ -244,6 +245,11 @@ export interface IAddressSpace {
 
     // -------------- Historizing support
     installHistoricalDataNode(variableNode: UAVariable, options?: IHistoricalDataNodeOptions): void;
+    /**
+     * Install event-history support on a notifier UAObject.
+     * See `i_event_historian.ts` for the IEventHistorian contract.
+     */
+    installHistoricalEventNode(node: UAObject, options?: IHistoricalEventNodeOptions): void;
 
     // -------------- Shutdown helpers
     /**
