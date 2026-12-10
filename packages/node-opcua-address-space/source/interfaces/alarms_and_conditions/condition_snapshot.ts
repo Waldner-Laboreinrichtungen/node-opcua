@@ -225,6 +225,15 @@ export interface ConditionSnapshot extends EventEmitter {
 
     setActiveState(newActiveState: boolean): StatusCode;
 
+    /**
+     * LatchedState (OPC UA Part 9 §5.8.20). When TRUE the alarm refuses
+     * to deactivate until Reset()/Reset2() is called. Optional in the
+     * spec — implementations may return false when LatchedState is not
+     * configured on the alarm.
+     */
+    getLatchedState(): boolean;
+    setLatchedState(newLatchedState: boolean): StatusCode;
+
     setShelvingState(): void;
     toString(): string;
 

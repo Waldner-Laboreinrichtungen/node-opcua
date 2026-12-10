@@ -8,6 +8,7 @@ import { generateAddressSpace } from "../../distNodeJS";
 
 import { utest_acknowledgeable_condition } from "./utest_acknowledgeable_condition";
 import { utest_alarm_condition } from "./utest_alarm_condition";
+import { utest_alarm_event_emit_counts } from "./utest_alarm_event_emit_counts";
 import { utest_condition } from "./utest_condition";
 import { utest_exclusive_deviation_alarm } from "./utest_exclusive_deviation_alarm";
 import { utest_issue_316 } from "./utest_issue_316";
@@ -85,4 +86,5 @@ describe("AddressSpace : Conditions 1", function (this: Mocha.Suite) {
     utest_non_exclusive_deviation_alarm(test);
     utest_off_normal_alarm(test);
     utest_issue_316(test);
+    utest_alarm_event_emit_counts(test);
 });

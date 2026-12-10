@@ -39,6 +39,15 @@ export interface UALimitAlarmImpl extends UALimitAlarmEx {
 }
 export class UALimitAlarmImpl extends UAAlarmConditionImpl implements UALimitAlarmEx {
     /**
+     * Pending OnDelay/OffDelay timer. At most one is active per instance: a
+     * transition in the opposite direction cancels the previous one (the
+     * input recovered before the delay elapsed, so the event must NOT fire).
+     */
+    private _hysteresisTimer: ReturnType<typeof setTimeout> | null = null;
+    private _hysteresisPendingActive: boolean | undefined = undefined;
+    private _hysteresisPendingValue: number | undefined = undefined;
+
+    /**
      */
     public static instantiate(
         namespace: NamespacePrivate,
@@ -76,6 +85,17 @@ export class UALimitAlarmImpl extends UAAlarmConditionImpl implements UALimitAla
             options.optionals.push("LowLowLimit");
             options.optionals.push("LowLowState");
             count++;
+        }
+
+        // OnDelay/OffDelay are AlarmConditionType properties (Part 9). They
+        // are optional in the spec; we instantiate them only when the caller
+        // provides a value. The property is exposed on the resulting alarm
+        // node, AND the value is honoured by _handleInputWithHysteresis().
+        if (options.onDelay !== undefined && options.onDelay > 0) {
+            options.optionals.push("OnDelay");
+        }
+        if (options.offDelay !== undefined && options.offDelay > 0) {
+            options.optionals.push("OffDelay");
         }
 
         // xx assert(options.optionals,"must provide an optionals");
@@ -125,6 +145,20 @@ export class UALimitAlarmImpl extends UAAlarmConditionImpl implements UALimitAla
         }
         if (Object.prototype.hasOwnProperty.call(options, "lowLowLimit") && options.lowLowLimit != undefined) {
             alarmNode.setLowLowLimit(options.lowLowLimit);
+        }
+
+        // Persist OnDelay/OffDelay values into their Properties (in ms,
+        // matching OPC UA Duration semantics — Part 6 §5.1.2). Reading the
+        // property at runtime is what _handleInputWithHysteresis() uses, so
+        // a later setValueFromSource() can change the timing without
+        // reinstantiating the alarm.
+        if (options.onDelay !== undefined && options.onDelay > 0) {
+            const onDelayProp = alarmNode.getPropertyByName("OnDelay") as UAVariable | undefined;
+            onDelayProp?.setValueFromSource({ dataType: DataType.Double, value: options.onDelay });
+        }
+        if (options.offDelay !== undefined && options.offDelay > 0) {
+            const offDelayProp = alarmNode.getPropertyByName("OffDelay") as UAVariable | undefined;
+            offDelayProp?.setValueFromSource({ dataType: DataType.Double, value: options.offDelay });
         }
 
         /*
@@ -236,11 +270,133 @@ export class UALimitAlarmImpl extends UAAlarmConditionImpl implements UALimitAla
             return;
         }
         const value = dataValue.value.value;
-        this._setStateBasedOnInputValue(value);
+        this._handleInputWithHysteresis(value);
     }
 
     protected _setStateBasedOnInputValue(value: number): void {
         throw new Error("_setStateBasedOnInputValue must be overriden");
+    }
+
+    /**
+     * Per OPC UA Part 9 §5.8.6/5.8.7: OnDelay/OffDelay specify how long the
+     * input must remain in the new state before the alarm transitions. A
+     * brief glitch back to the previous state during the delay window
+     * cancels the transition.
+     *
+     * Implementation strategy:
+     *   - Calls the subclass's `_setStateBasedOnInputValue` only after the
+     *     delay elapses (via setTimeout). Polymorphism dispatches to the
+     *     concrete Exclusive/NonExclusive/Level subclass — DRY across all
+     *     four limit-alarm flavours.
+     *   - State changes within the same active-zone (e.g. High → HighHigh)
+     *     pass through immediately — the spec only delays the
+     *     active↔inactive boundary, not state-within-active transitions.
+     *   - Delay = 0 (or property absent) → behave exactly as before this
+     *     patch existed. Backwards-compatible no-op.
+     *   - Reverse-direction transition during a pending timer → cancel,
+     *     no event raised.
+     *   - Same-direction sample during a pending timer → keep the timer
+     *     running, but commit the most recent value when it fires.
+     */
+    private _handleInputWithHysteresis(value: number): void {
+        if (typeof value !== "number" || !isFinite(value)) {
+            // Non-numeric / non-finite input: defer to existing behaviour.
+            this._setStateBasedOnInputValue(value);
+            return;
+        }
+
+        const currentlyActive = !!this.activeState?.getValue();
+        const wouldBeActive = this._wouldBeActive(value);
+
+        // Latch-skip: if the alarm is currently active AND latched, refuse
+        // to drive the deactivation path at all. We can't even forward the
+        // sample to _setStateBasedOnInputValue because the subclass would
+        // mutate limitState (e.g. High → null) before super blocks the
+        // event — and that lost limitState breaks the post-Reset()
+        // re-evaluation (oldState would already be null, so the deactivate
+        // event never fires). Re-escalations within the active zone still
+        // pass through (they're handled by the same-active-zone branch
+        // below).
+        if (currentlyActive && !wouldBeActive) {
+            const branch = this.currentBranch?.();
+            if (branch && branch.getLatchedState() === true) {
+                this._clearHysteresisTimer();
+                return;
+            }
+        }
+
+        // Same active-zone (Active→Active or Inactive→Inactive) — apply
+        // immediately. Cancels any pending opposite-direction timer too,
+        // because that timer is no longer relevant.
+        if (currentlyActive === wouldBeActive) {
+            this._clearHysteresisTimer();
+            this._setStateBasedOnInputValue(value);
+            return;
+        }
+
+        const delay = wouldBeActive ? this._readDelayProperty("OnDelay") : this._readDelayProperty("OffDelay");
+        if (delay <= 0) {
+            this._clearHysteresisTimer();
+            this._setStateBasedOnInputValue(value);
+            return;
+        }
+
+        // Same-direction sample during a pending timer — refresh value, keep timer.
+        if (this._hysteresisTimer && this._hysteresisPendingActive === wouldBeActive) {
+            this._hysteresisPendingValue = value;
+            return;
+        }
+
+        // Different-direction transition (or first transition): cancel any
+        // previous timer and start a fresh one.
+        this._clearHysteresisTimer();
+        this._hysteresisPendingActive = wouldBeActive;
+        this._hysteresisPendingValue = value;
+        this._hysteresisTimer = setTimeout(() => {
+            this._hysteresisTimer = null;
+            const finalValue = this._hysteresisPendingValue;
+            this._hysteresisPendingActive = undefined;
+            this._hysteresisPendingValue = undefined;
+            if (finalValue !== undefined) {
+                this._setStateBasedOnInputValue(finalValue);
+            }
+        }, delay);
+    }
+
+    private _clearHysteresisTimer(): void {
+        if (this._hysteresisTimer) {
+            clearTimeout(this._hysteresisTimer);
+            this._hysteresisTimer = null;
+            this._hysteresisPendingActive = undefined;
+            this._hysteresisPendingValue = undefined;
+        }
+    }
+
+    /**
+     * Compute whether `value` would put the alarm into the active state
+     * without committing the change. Mirrors the limit checks in the
+     * concrete subclasses but consolidated here because all subclasses
+     * share the same four limit properties.
+     */
+    protected _wouldBeActive(value: number): boolean {
+        if (this.highHighLimit && this.getHighHighLimit() < value) return true;
+        if (this.highLimit && this.getHighLimit() < value) return true;
+        if (this.lowLowLimit && this.getLowLowLimit() > value) return true;
+        if (this.lowLimit && this.getLowLimit() > value) return true;
+        return false;
+    }
+
+    /**
+     * Read OnDelay/OffDelay (in ms) from the property; returns 0 when the
+     * property is absent or holds a non-positive / non-numeric value. The
+     * 0-fallback preserves the original (no-hysteresis) behaviour for
+     * alarms instantiated before this patch.
+     */
+    private _readDelayProperty(name: "OnDelay" | "OffDelay"): number {
+        const prop = this.getPropertyByName(name) as UAVariable | undefined;
+        if (!prop) return 0;
+        const v = prop.readValue?.()?.value?.value;
+        return typeof v === "number" && v > 0 ? v : 0;
     }
 
     protected _watchLimits(): void {
