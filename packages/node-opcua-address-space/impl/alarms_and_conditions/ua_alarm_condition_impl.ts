@@ -440,6 +440,21 @@ export class UAAlarmConditionImplBase extends UAAcknowledgeableConditionImplBase
         }
 
         if (isActive) {
+            const trunk = this.currentBranch();
+            if (
+                this.supportsBranches &&
+                this.confirmedState &&
+                !trunk.getActiveState() &&
+                trunk.getAckedState() &&
+                !trunk.getConfirmedState() &&
+                trunk.getRetain()
+            ) {
+                // a new activation while the previous occurrence still waits for its confirm:
+                // keep the previous state on a branch so it can be confirmed (OPC 10000-9 5.7.2)
+                const newBranch = this.createBranch();
+                this.raiseNewBranchState(newBranch);
+                trunk.setConfirmedState(true);
+            }
             this.currentBranch().setActiveState(true);
             this.currentBranch().setAckedState(false);
             this.raiseNewCondition({ ...newConditionInfo, retain: newConditionInfo.retain ?? this._trunkRetain() });

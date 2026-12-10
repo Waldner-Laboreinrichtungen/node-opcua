@@ -18,6 +18,7 @@ import { utest_limit_alarm } from "./utest_limit_alarm.js";
 import { utest_limit_alarm_delay } from "./utest_limit_alarm_delay.js";
 import { utest_non_exclusive_deviation_alarm } from "./utest_non_exclusive_deviation_alarm.js";
 import { utest_off_normal_alarm } from "./utest_off_normal_alarm.js";
+import { utest_reactivation_pending_confirm } from "./utest_reactivation_pending_confirm.js";
 import { utest_trunk_retain } from "./utest_trunk_retain.js";
 
 export type MochaSuiteEx = Mocha.Suite & {
@@ -95,4 +96,5 @@ describe("AddressSpace : Conditions 1", function (this: Mocha.Suite) {
     utest_alarm_without_branches(test);
     utest_condition_refresh_branches(test);
     utest_trunk_retain(test);
+    utest_reactivation_pending_confirm(test);
 });

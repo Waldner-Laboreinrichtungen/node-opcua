@@ -25,6 +25,9 @@
     default `calculateConditionInfo` gave `Retain` true for every event. A `retain` that `calculateConditionInfo`
     gives still replaces the computed value. When an occurrence moves to a ConditionBranch, the condition is
     confirmed again.
+  - alarms: when an alarm with ConfirmedState becomes active again while the previous occurrence is acknowledged but not
+    confirmed, the previous state moves to a new ConditionBranch (OPC 10000-9, 5.7.2). Before, the two occurrences
+    merged and the previous one could no longer be confirmed.
 
 ## Release 2.192.0
 
