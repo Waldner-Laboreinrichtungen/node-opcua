@@ -570,16 +570,33 @@ export class UAConditionImplBase<T extends UAConditionEvents & ListenerSignature
         return this._branch0;
     }
 
-    public _resend_conditionEvents(): 0 | 1 {
-        // for the time being , only current branch
+    /**
+     * Re-send the events of the condition for a ConditionRefresh (OPC 10000-9 4.5): the event of
+     * the trunk and of every ConditionBranch whose Retain is true, with their current EventIds.
+     * A disabled condition sends no branch.
+     *
+     * @returns the number of events sent
+     */
+    public _resend_conditionEvents(): number {
+        let count = 0;
         const currentBranch = this.currentBranch();
         if (currentBranch.getRetain()) {
             /* c8 ignore next */
             doDebug && debugLog(` resending condition event for ${this.browseName.toString()}`);
             this.raiseConditionEvent(currentBranch, false);
-            return 1;
+            count++;
         }
-        return 0;
+        if (this.getEnabledState()) {
+            for (const branch of this.getBranches()) {
+                if (branch.getRetain()) {
+                    /* c8 ignore next */
+                    doDebug && debugLog(` resending branch event for ${this.browseName.toString()}`);
+                    this.raiseConditionEvent(branch, false);
+                    count++;
+                }
+            }
+        }
+        return count;
     }
 
     // ------------------------------------------------------------------------------------

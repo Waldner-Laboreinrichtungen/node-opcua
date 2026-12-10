@@ -16,6 +16,9 @@
     writes, and a write of a Null Variant reaches the setter (for example to remove an override).
   - alarms: the ConditionEventId of an AuditConditionAcknowledgeEvent is the EventId of the condition event that was
     acknowledged (OPC 10000-9, 5.10.6). Before, it was the EventId of the event that the acknowledge raised.
+  - **behaviour change** alarms: ConditionRefresh and ConditionRefresh2 re-send the event of each ConditionBranch whose
+    `Retain` is true, after the event of the condition (OPC 10000-9, 4.5). An Enable re-sends them too (OPC 10000-9,
+    5.5.2). Before, only the event of the condition was re-sent.
 
 ## Release 2.192.0
 

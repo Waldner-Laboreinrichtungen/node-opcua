@@ -11,6 +11,7 @@ import { utest_acknowledgeable_condition } from "./utest_acknowledgeable_conditi
 import { utest_alarm_condition } from "./utest_alarm_condition.js";
 import { utest_alarm_without_branches } from "./utest_alarm_without_branches.js";
 import { utest_condition } from "./utest_condition.js";
+import { utest_condition_refresh_branches } from "./utest_condition_refresh_branches.js";
 import { utest_exclusive_deviation_alarm } from "./utest_exclusive_deviation_alarm.js";
 import { utest_issue_316 } from "./utest_issue_316.js";
 import { utest_limit_alarm } from "./utest_limit_alarm.js";
@@ -91,4 +92,5 @@ describe("AddressSpace : Conditions 1", function (this: Mocha.Suite) {
     utest_issue_316(test);
     utest_acknowledge_conformance(test);
     utest_alarm_without_branches(test);
+    utest_condition_refresh_branches(test);
 });

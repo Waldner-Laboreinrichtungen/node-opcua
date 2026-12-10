@@ -23,7 +23,7 @@ export type ConditionRefreshCache = Map<string, UAObjectImpl>;
  * same function already uses for `notifier._conditionRefresh` below.
  */
 interface ConditionLike {
-    _resend_conditionEvents(): 0 | 1;
+    _resend_conditionEvents(): number;
 }
 
 function isCondition(node: object): node is ConditionLike {

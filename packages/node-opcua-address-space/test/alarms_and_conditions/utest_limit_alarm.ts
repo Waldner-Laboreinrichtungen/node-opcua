@@ -340,9 +340,11 @@ export function utest_limit_alarm(test: MochaSuiteEx): void {
                 dumpEvent(addressSpace, fields, spyOnEvent.getCall(4).args[0]);
             }
             /* c8 ignore stop */
-            spyOnEvent.callCount.should.eql(6);
+            spyOnEvent.callCount.should.eql(7);
             // a new event should be raised because alarm is re-enabled and should be state is LowLow
-            // there should be two events here because the alarm reraised the pending branches ...
+            // then the trunk and the retained branch of the first occurrence are re-sent
+            // (OPC 10000-9 5.5.2: an Event for each ConditionBranch whose Retain is TRUE)
+            spyOnEvent.getCall(6).args[0].branchId.value.should.not.eql(NodeId.nullNodeId);
 
             // xx debugLog(spyOnEvent.getCall(4).args[0]);
             spyOnEvent
@@ -353,16 +355,16 @@ export function utest_limit_alarm(test: MochaSuiteEx): void {
 
             setVariableValue(0);
             // a new event should be raised because back to normal, a new branch has also be created
-            spyOnEvent.callCount.should.eql(8);
+            spyOnEvent.callCount.should.eql(9);
 
             // the branch
             spyOnEvent
-                .getCall(6)
+                .getCall(7)
                 .args[0].message.value.text.should.eql(
                     "Condition is -100.000 and state is" + ' {"highHigh":false,"high":false,"low":true,"lowLow":true}'
                 );
 
-            spyOnEvent.getCall(7).args[0].message.value.text.should.eql("Back to normal");
+            spyOnEvent.getCall(8).args[0].message.value.text.should.eql("Back to normal");
 
             alarm.removeListener("event", spyOnEvent);
         });
