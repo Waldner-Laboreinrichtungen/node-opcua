@@ -1260,7 +1260,7 @@ export function t(umbrellaTest: UmbrellaTestContext) {
                 {
                     alarmNode.getBranchCount().should.eql(0, " Expecting no extra branch apart from current branch");
 
-                    test.spy_monitored_item1_changes.callCount.should.eql(5);
+                    test.spy_monitored_item1_changes.callCount.should.eql(6);
 
                     const _dataValues0 = test.spy_monitored_item1_changes.getCall(0).args[0];
                     const _dataValues1 = test.spy_monitored_item1_changes.getCall(1).args[0];
@@ -1285,6 +1285,15 @@ export function t(umbrellaTest: UmbrellaTestContext) {
                     extract_value_for_field("ConfirmedState", dataValuesB).value.text.should.eql("Confirmed");
                     extract_value_for_field("ConfirmedState.Id", dataValuesB).value.should.eql(true);
                     extract_value_for_field("Retain", dataValuesB).value.should.eql(false);
+
+                    // 14. No longer of interest: the last branch is gone, the trunk reports Retain false
+                    const dataValuesC = test.spy_monitored_item1_changes.getCall(5).args[0];
+                    extract_value_for_field("EventType", dataValuesC).value.toString().should.eql(eventTypeNodeId);
+                    extract_value_for_field("BranchId", dataValuesC).value.should.eql(NodeId.nullNodeId);
+                    extract_value_for_field("ActiveState.Id", dataValuesC).value.should.eql(false);
+                    extract_value_for_field("AckedState.Id", dataValuesC).value.should.eql(true);
+                    extract_value_for_field("ConfirmedState.Id", dataValuesC).value.should.eql(true);
+                    extract_value_for_field("Retain", dataValuesC).value.should.eql(false);
                 }
             });
         }

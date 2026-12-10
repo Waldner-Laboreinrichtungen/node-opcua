@@ -164,13 +164,44 @@ export class UAAcknowledgeableConditionImplBase<
      * - other branches: no longer retained once acknowledged and (if any) confirmed.
      */
     private _updateRetainAfterAckOrConfirm(branch: ConditionSnapshot): void {
-        const waitingForConfirm = !!this.confirmedState && !branch.getConfirmedState();
-        let retain = waitingForConfirm;
         if (sameNodeId(branch.getBranchId(), NodeId.nullNodeId)) {
-            const isActive = !!(this as unknown as { activeState?: unknown }).activeState && branch.getActiveState();
-            retain = isActive || !branch.getAckedState() || waitingForConfirm;
+            branch.setRetain(this._trunkRetain());
+            return;
         }
-        branch.setRetain(retain);
+        const waitingForConfirm = !!this.confirmedState && !branch.getConfirmedState();
+        branch.setRetain(waitingForConfirm);
+    }
+
+    /**
+     * The Retain of the trunk (OPC 10000-9 5.5.2): true while the alarm is active, waits for an
+     * acknowledge or a confirm, or has a ConditionBranch that is still retained.
+     *
+     * @internal
+     */
+    public _trunkRetain(): boolean {
+        const trunk = this.currentBranch();
+        const isActive = !!(this as unknown as { activeState?: unknown }).activeState && trunk.getActiveState();
+        const waitingForConfirm = !!this.confirmedState && !trunk.getConfirmedState();
+        return isActive || !trunk.getAckedState() || waitingForConfirm || this.getBranches().some((b) => b.getRetain());
+    }
+
+    /**
+     * Raises the event of a branch; a ConditionBranch that is no longer retained is deleted. When
+     * the last retained ConditionBranch is gone and the trunk needs Retain no longer, the trunk
+     * raises a final event with Retain false (OPC 10000-9 Annex B.1.3).
+     */
+    public raiseNewBranchState(branch: ConditionSnapshot): void {
+        const isTrunk = sameNodeId(branch.getBranchId(), NodeId.nullNodeId);
+        super.raiseNewBranchState(branch);
+        if (isTrunk || branch.getRetain()) {
+            return;
+        }
+        const trunk = this.currentBranch();
+        if (this.getEnabledState() && trunk.getRetain() && !this._trunkRetain()) {
+            trunk.setRetain(false);
+            stampEventTime(trunk);
+            this.raiseConditionEvent(trunk, true);
+        }
     }
 
     public _acknowledge_branch(

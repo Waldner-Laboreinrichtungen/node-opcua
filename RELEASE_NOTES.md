@@ -19,6 +19,12 @@
   - **behaviour change** alarms: ConditionRefresh and ConditionRefresh2 re-send the event of each ConditionBranch whose
     `Retain` is true, after the event of the condition (OPC 10000-9, 4.5). An Enable re-sends them too (OPC 10000-9,
     5.5.2). Before, only the event of the condition was re-sent.
+  - **behaviour change** alarms: `Retain` of the condition follows OPC 10000-9, 5.5.2: it is true while the alarm is
+    active, waits for an acknowledge or a confirm, or has a ConditionBranch whose `Retain` is true. When the last
+    retained ConditionBranch is gone, the condition raises an event with `Retain` false (Annex B.1.3). Before, the
+    default `calculateConditionInfo` gave `Retain` true for every event. A `retain` that `calculateConditionInfo`
+    gives still replaces the computed value. When an occurrence moves to a ConditionBranch, the condition is
+    confirmed again.
 
 ## Release 2.192.0
 

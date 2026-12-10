@@ -95,14 +95,12 @@ export class UANonExclusiveLimitAlarmImplBase extends UALimitAlarmImpl implement
             return new ConditionInfoImpl({
                 message: "Back to normal",
                 quality: StatusCodes.Good,
-                retain: true,
                 severity: 0
             });
         } else {
             return new ConditionInfoImpl({
                 message: `Condition is ${value} and state is ${state}`,
                 quality: StatusCodes.Good,
-                retain: true,
                 severity: 150
             });
         }

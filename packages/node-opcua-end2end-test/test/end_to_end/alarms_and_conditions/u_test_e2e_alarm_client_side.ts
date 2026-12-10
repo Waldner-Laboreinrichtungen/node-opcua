@@ -277,16 +277,22 @@ export function t(umbrellaTest: UmbrellaTestContext) {
                     console.log("---------------------------------------------------------------- ");
 
                     await acknowledgeAllConditions(session, "Acked by test");
+                    await pause();
+                    displayAlarms(alarms);
 
+                    // each alarm went back to normal unacknowledged: its occurrence waits on a
+                    // ConditionBranch, which the ConditionRefresh delivers (OPC 10000-9 4.5) and which
+                    // is acknowledged here. The latest event of each alarm is the one of that branch:
+                    // a snapshot of the occurrence, so ActiveState stays true (OPC 10000-9 Annex B.1.3)
                     alarms.alarms()[0].fields.ackedState.id.value.should.eql(true);
                     alarms.alarms()[0].fields.confirmedState.id.value.should.eql(false);
                     alarms.alarms()[0].fields.retain.value.should.eql(true);
-                    alarms.alarms()[0].fields.activeState.id.value.should.eql(false);
+                    alarms.alarms()[0].fields.activeState.id.value.should.eql(true);
 
                     alarms.alarms()[1].fields.ackedState.id.value.should.eql(true);
                     alarms.alarms()[1].fields.confirmedState.id.value.should.eql(false);
                     alarms.alarms()[1].fields.retain.value.should.eql(true);
-                    alarms.alarms()[1].fields.activeState.id.value.should.eql(false);
+                    alarms.alarms()[1].fields.activeState.id.value.should.eql(true);
 
                     console.log("---------------------------------------------------------------- ");
                     console.log("now lets confirm all conditions");

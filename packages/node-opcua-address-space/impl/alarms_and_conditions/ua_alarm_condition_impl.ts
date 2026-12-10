@@ -345,10 +345,12 @@ export class UAAlarmConditionImplBase extends UAAcknowledgeableConditionImplBase
      *     new ConditionInfo({
      *         message: `Tank is almost ${Math.ceil(Number(value) * 100)}% full`,
      *         severity: 100,
-     *         quality: StatusCodes.Good,
-     *         retain: true
+     *         quality: StatusCodes.Good
      *     });
      * ```
+     *
+     * Leave `retain` out: the alarm then computes it from its state (OPC 10000-9 5.5.2). A
+     * `retain` given here replaces that.
      *
      * This example is now runnable. It was written against `_calculateConditionInfo` and
      * `new ConditionInfo(...)`, while the method sat on this class only and ConditionInfo was
@@ -361,18 +363,17 @@ export class UAAlarmConditionImplBase extends UAAcknowledgeableConditionImplBase
         value: string,
         _oldCondition: ConditionInfo
     ): ConditionInfo {
+        // no retain: signalNewCondition computes it from the state (OPC 10000-9 5.5.2)
         if (!stateData) {
             return new ConditionInfoImpl({
                 message: "Back to normal",
                 quality: StatusCodes.Good,
-                retain: true,
                 severity: 0
             });
         } else {
             return new ConditionInfoImpl({
                 message: `Condition is ${value} and state is ${stateData}`,
                 quality: StatusCodes.Good,
-                retain: true,
                 severity: 150
             });
         }
@@ -425,7 +426,8 @@ export class UAAlarmConditionImplBase extends UAAcknowledgeableConditionImplBase
         const newConditionInfo = this._calculateConditionInfo(stateName, isActive, value, oldConditionInfo);
 
         // detect potential internal bugs due to misused of signalNewCondition
-        if (isEqual(oldConditionInfo, newConditionInfo)) {
+        // (a retain left out is computed below, so it cannot tell the two apart)
+        if (sameConditionInfo(oldConditionInfo, newConditionInfo)) {
             /* c8 ignore start */
             if (doDebug) {
                 debugLog("oldConditionInfo", oldConditionInfo);
@@ -436,12 +438,11 @@ export class UAAlarmConditionImplBase extends UAAcknowledgeableConditionImplBase
                 `condition values have not change, shall we really raise an event ? alarm ${this.browseName.toString()}`
             );
         }
-        assert(!isEqual(oldConditionInfo, newConditionInfo), "condition values have not change, shall we really raise an event ?");
 
         if (isActive) {
             this.currentBranch().setActiveState(true);
             this.currentBranch().setAckedState(false);
-            this.raiseNewCondition(newConditionInfo);
+            this.raiseNewCondition({ ...newConditionInfo, retain: newConditionInfo.retain ?? this._trunkRetain() });
         } else {
             if (!this.supportsBranches && this.currentBranch().getAckedState() === false) {
                 // no branch: the trunk keeps its unacknowledged state and stays retained
@@ -460,15 +461,30 @@ export class UAAlarmConditionImplBase extends UAAcknowledgeableConditionImplBase
                     assert(!sameNodeId(newBranch.getBranchId(), NodeId.nullNodeId));
                     // also raised a new Event for the new branch as branchId has changed
                     this.raiseNewBranchState(newBranch);
+                    // the branch now waits for the acknowledge and the confirm of the occurrence;
+                    // the trunk returns to its normal state (OPC 10000-9 Annex B.1.3)
+                    if (this.confirmedState) {
+                        this.currentBranch().setConfirmedState(true);
+                    }
                 }
             }
 
             this.currentBranch().setActiveState(false);
             this.currentBranch().setAckedState(true);
 
-            this.raiseNewCondition(newConditionInfo);
+            this.raiseNewCondition({ ...newConditionInfo, retain: newConditionInfo.retain ?? this._trunkRetain() });
         }
     }
+}
+
+/** true when the two ConditionInfos report the same; a retain left out (null) matches any retain */
+function sameConditionInfo(oldInfo: ConditionInfo, newInfo: ConditionInfo): boolean {
+    return (
+        isEqual(oldInfo.message, newInfo.message) &&
+        isEqual(oldInfo.quality, newInfo.quality) &&
+        oldInfo.severity === newInfo.severity &&
+        (newInfo.retain === null || newInfo.retain === undefined || oldInfo.retain === newInfo.retain)
+    );
 }
 
 /** @internal */
