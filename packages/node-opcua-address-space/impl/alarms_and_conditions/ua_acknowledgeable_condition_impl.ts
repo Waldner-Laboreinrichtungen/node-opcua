@@ -79,7 +79,11 @@ export class UAAcknowledgeableConditionImplBase<
         acknowledgeableConditionType.confirm?.bindMethod(_confirm_method);
     }
 
-    public _raiseAuditConditionAcknowledgeEvent(branch: ConditionSnapshot): void {
+    /**
+     * @param conditionEventId the EventId of the condition event that was acknowledged
+     *        (OPC 10000-9 5.10.6); by default the current EventId of the branch
+     */
+    public _raiseAuditConditionAcknowledgeEvent(branch: ConditionSnapshot, conditionEventId?: Buffer): void {
         // raise the AuditConditionAcknowledgeEventType
         const eventData: RaiseEventData = {
             actionTimeStamp: { dataType: DataType.DateTime, value: new Date() },
@@ -94,8 +98,8 @@ export class UAAcknowledgeableConditionImplBase<
                 dataType: DataType.Null
             },
 
-            // The ConditionEventId field shall contain the id of the event for which the comment was added
-            conditionEventId: { dataType: DataType.ByteString, value: branch.getEventId() },
+            // The ConditionEventId field shall contain the id of the event that was acknowledged
+            conditionEventId: { dataType: DataType.ByteString, value: conditionEventId ?? branch.getEventId() },
 
             // The Comment contains the actual comment that was added
             comment: { dataType: DataType.LocalizedText, value: branch.getComment() },
@@ -177,6 +181,8 @@ export class UAAcknowledgeableConditionImplBase<
     ): StatusCode {
         assert(typeof message === "string");
 
+        // the acknowledge renews the EventId of the branch: the audit event names the acknowledged one
+        const acknowledgedEventId = conditionEventId ?? branch.getEventId();
         const statusCode = (branch as ConditionSnapshotImpl)._setAckedState(true, conditionEventId, comment);
         if (statusCode.isNotGood()) {
             return statusCode;
@@ -197,7 +203,7 @@ export class UAAcknowledgeableConditionImplBase<
         stampEventTime(branch);
         this.raiseNewBranchState(branch);
 
-        this._raiseAuditConditionAcknowledgeEvent(branch);
+        this._raiseAuditConditionAcknowledgeEvent(branch, acknowledgedEventId);
 
         /**
          * @event acknowledged

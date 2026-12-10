@@ -1,5 +1,5 @@
 import { coerceLocalizedText, LocalizedText } from "node-opcua-data-model";
-import { NodeId } from "node-opcua-nodeid";
+import { NodeId, sameNodeId } from "node-opcua-nodeid";
 import { CallMethodRequest } from "node-opcua-service-call";
 import { StatusCodes } from "node-opcua-status-code";
 import { DataType, type VariantLike } from "node-opcua-variant";
@@ -7,6 +7,7 @@ import should from "should";
 import {
     type AddressSpace,
     callMethodHelper,
+    type IEventData,
     SessionContext,
     type UAAlarmConditionEx,
     type UAObject
@@ -225,6 +226,34 @@ export function utest_acknowledge_conformance(test: MochaSuiteEx): void {
             const result = await callMethodHelper(context, addressSpace, request);
             should(result.statusCode).not.eql(StatusCodes.BadNodeIdInvalid);
             should(result.statusCode).not.eql(StatusCodes.BadMethodInvalid);
+        });
+
+        // OPC 10000-9 5.10.6: the ConditionEventId of the audit event is the EventId of the condition
+        // event that was acknowledged (the acknowledge itself raises an event with a new EventId)
+        it("the AuditConditionAcknowledgeEvent names the acknowledged EventId in ConditionEventId", async () => {
+            const alarm = makeAlarm(true);
+            alarm.activateAlarm();
+            alarm.raiseNewCondition({ message: "active", severity: 500, retain: true });
+            const acknowledgedEventId: Buffer = alarm.eventId.readValue().value.value;
+            const auditType = addressSpace.findEventType("AuditConditionAcknowledgeEventType")!;
+            const auditEventIds: Buffer[] = [];
+            const onEvent = (eventData: IEventData) => {
+                const fields = eventData as unknown as { eventType?: { value: NodeId }; conditionEventId?: { value: Buffer } };
+                if (fields.eventType && sameNodeId(fields.eventType.value, auditType.nodeId)) {
+                    auditEventIds.push(fields.conditionEventId!.value);
+                }
+            };
+            alarm.on("event", onEvent);
+            try {
+                const r = await alarm.acknowledge.execute(null, args(alarm, "ack"), context);
+                should(r.statusCode).eql(StatusCodes.Good);
+            } finally {
+                alarm.removeListener("event", onEvent);
+            }
+            const newEventId: Buffer = alarm.eventId.readValue().value.value;
+            newEventId.toString("hex").should.not.eql(acknowledgedEventId.toString("hex"));
+            auditEventIds.length.should.eql(1);
+            auditEventIds[0].toString("hex").should.eql(acknowledgedEventId.toString("hex"));
         });
     });
 }
