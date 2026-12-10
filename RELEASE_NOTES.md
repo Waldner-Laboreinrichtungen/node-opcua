@@ -11,6 +11,9 @@
     becomes inactive. An input that goes back before the delay ends raises no event. A deviation alarm uses the
     deviation from the setpoint. The new `onDelay` and `offDelay` options of `instantiate...LimitAlarm` add the
     properties.
+  - address-space: new `ownsValue` option of `bindVariable` with `timestamped_get` and `timestamped_set`. The getter and
+    the setter then own the value: the variable does not store a value that the getter returns or that a client
+    writes, and a write of a Null Variant reaches the setter (for example to remove an override).
 
 ## Release 2.192.0
 

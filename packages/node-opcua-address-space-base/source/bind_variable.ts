@@ -99,6 +99,14 @@ export interface BindVariableOptionsVariation2 {
     timestamped_set?: TimestampSetFunc;
     /** instead of timestamped_set, to be told who writes */
     timestamped_set_ctx?: VariableDataValueSetterWithContext;
+    /**
+     * true when the getter and the setter own the value (for example a value that the setter
+     * keeps as an override of another value). The variable then does not store a value that
+     * the getter returns or that a client writes: every read asks the getter. A write of a
+     * Null Variant reaches the setter, so the setter can use it to remove an override.
+     * Needs a setter. Default false.
+     */
+    ownsValue?: boolean;
     historyRead?: HistoryReadFunc;
 }
 

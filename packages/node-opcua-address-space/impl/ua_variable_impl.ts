@@ -5,6 +5,7 @@ import { types } from "node:util";
 import chalk, { Chalk } from "chalk";
 import type {
     BindVariableOptions,
+    BindVariableOptionsVariation2,
     CloneFilter,
     CloneOptions,
     ISessionContext,
@@ -258,6 +259,11 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
      */
     declare public _refreshFuncWrapsGetter?: boolean;
     /**
+     * true when the variable was bound with `ownsValue`: the getter and the setter own the value,
+     * and the variable does not store a value that the getter returns or that a client writes.
+     */
+    declare public _bindingOwnsValue?: boolean;
+    /**
      * true when the timestamped getter answered a Promise when it was bound: it is run by asyncRefresh
      * only. readValue cannot use a Promise: it serves the value the last refresh left.
      */
@@ -455,11 +461,15 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
             return makeNowDataValue({ statusCode: StatusCodes.BadDataEncodingInvalid });
         }
 
+        let gotFromOwner: DataValue | undefined;
         if (this._timestamped_get_func && !this._getterIsAsync) {
             if (this._timestamped_get_func.length === 0) {
                 const dataValueOrPromise = (this._timestamped_get_func as VariableDataValueGetterSync)();
                 if (!Object.hasOwn(dataValueOrPromise.constructor.prototype, "then")) {
-                    if (dataValueOrPromise !== this.$dataValue) {
+                    if (this._bindingOwnsValue) {
+                        // the binding owns the value: answer it, and keep $dataValue as the binding left it
+                        gotFromOwner = dataValueOrPromise as DataValue;
+                    } else if (dataValueOrPromise !== this.$dataValue) {
                         // we may have a problem here if we use a getter that returns a dataValue that is a ExtensionObject
                         if (dataValueOrPromise.value?.dataType === DataType.ExtensionObject) {
                             if (this.$extensionObject || this.$$extensionObjectArray) {
@@ -485,7 +495,7 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
             }
         }
 
-        let dataValue = this.$dataValue;
+        let dataValue = gotFromOwner ?? this.$dataValue;
 
         if (dataValue.statusCode.isGoodish()) {
             // note : extractRange will clone the dataValue
@@ -610,6 +620,11 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
                                 refreshed.serverTimestamp = now.timestamp;
                                 refreshed.serverPicoseconds = now.picoseconds;
                             }
+                        }
+                        if (this._bindingOwnsValue) {
+                            // the binding owns the value: answer it, and keep $dataValue as the binding left it
+                            cb(err, refreshed);
+                            return;
                         }
                         this._internal_set_dataValue(refreshed, null);
                     }
@@ -988,7 +1003,11 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
         // adjust special case
         const variant = adjustVariant2.call(this, dataValue.value);
 
-        const statusCode = this.checkVariantCompatibility(variant);
+        // a binding that owns the value receives a Null Variant, for example to remove an override
+        const statusCode =
+            this._bindingOwnsValue && variant.dataType === DataType.Null
+                ? StatusCodes.Good
+                : this.checkVariantCompatibility(variant);
         if (statusCode.isNot(StatusCodes.Good)) {
             callback?.(null, statusCode);
             return;
@@ -1018,6 +1037,11 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
                 if (!err) {
                     // a write the setter answers Bad did not happen: the stored value stays as it was
                     if (statusCode1?.isNotGood()) {
+                        callback?.(null, statusCode1);
+                        return;
+                    }
+                    if (this._bindingOwnsValue) {
+                        // the setter has taken the value: the variable does not store it
                         callback?.(null, statusCode1);
                         return;
                     }
@@ -1336,6 +1360,7 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
             this.refreshFunc = undefined;
             this._refreshFuncWrapsGetter = false;
             this._getterIsAsync = false;
+            this._bindingOwnsValue = false;
             this._historyRead = UAVariableImpl.prototype._historyRead;
         }
 
@@ -1346,6 +1371,14 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
 
         bind_getter.call(this, options);
         bind_setter.call(this, options);
+
+        if ((options as BindVariableOptionsVariation2).ownsValue) {
+            const opts = options as BindVariableOptionsVariation2;
+            if (!opts.timestamped_set && !opts.timestamped_set_ctx) {
+                throw new Error("bindVariable: ownsValue needs a timestamped_set or a timestamped_set_ctx");
+            }
+            this._bindingOwnsValue = true;
+        }
 
         const _historyRead = options.historyRead;
         if (_historyRead) {
