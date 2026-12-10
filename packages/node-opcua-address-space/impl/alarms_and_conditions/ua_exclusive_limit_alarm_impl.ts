@@ -93,7 +93,12 @@ export class UAExclusiveLimitAlarmImplBase extends UALimitAlarmImpl implements U
             isActive = true;
         }
 
-        if (state !== oldState) {
+        if (state === oldState) {
+            // the input is in the range of the current state: a pending OnDelay or OffDelay ends
+            this._cancelDelay();
+            return;
+        }
+        if (this.admitActiveStateChange(isActive)) {
             this.signalNewCondition(state, isActive, value.toFixed(3));
         }
     }

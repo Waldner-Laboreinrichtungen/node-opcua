@@ -6,6 +6,11 @@
     gives `BadHistoryOperationUnsupported`.
   - server: a server with mDNS registration only (`registerServerMethod: RegisterServerMethod.MDNS`) announces the host
     name and the path of its endpoint URL. Before, it announced a placeholder host name and the path "/".
+  - alarms: a limit alarm applies its OnDelay and OffDelay (OPC 10000-9, AlarmConditionType). The input must stay in an
+    alarm range for the OnDelay before the alarm becomes active, and out of all alarm ranges for the OffDelay before it
+    becomes inactive. An input that goes back before the delay ends raises no event. A deviation alarm uses the
+    deviation from the setpoint. The new `onDelay` and `offDelay` options of `instantiate...LimitAlarm` add the
+    properties.
 
 ## Release 2.192.0
 

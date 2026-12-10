@@ -26,6 +26,21 @@ const uaLimitAlarmInputSupportedDataType: DataType[] = [
     DataType.UInt32
 ];
 
+/**
+ * A pending OnDelay or OffDelay of a limit alarm: the active state the input asks for, and the
+ * timer that applies it.
+ *
+ * Kept outside the instance because a limit alarm is an address space node whose prototype is
+ * set after its creation, so class fields are never initialized on it.
+ */
+interface PendingDelay {
+    timer: ReturnType<typeof setTimeout>;
+    isActive: boolean;
+}
+const pendingDelays = new WeakMap<UALimitAlarmImplBase, PendingDelay>();
+/** the alarms whose delayed transition is being applied, see `admitActiveStateChange` */
+const applyingDelay = new WeakSet<UALimitAlarmImplBase>();
+
 /** @internal */
 export class UALimitAlarmImplBase extends UAAlarmConditionImplBase implements UALimitAlarmEx {
     /**
@@ -48,6 +63,8 @@ export class UALimitAlarmImplBase extends UAAlarmConditionImplBase implements UA
     declare public readonly highDeadband?: UAProperty<number, DataType.Double>;
     declare public readonly lowDeadband?: UAProperty<number, DataType.Double>;
     declare public readonly lowLowDeadband?: UAProperty<number, DataType.Double>;
+    declare public readonly onDelay?: UAProperty<number, DataType.Double>;
+    declare public readonly offDelay?: UAProperty<number, DataType.Double>;
 
     public static instantiate(
         namespace: NamespacePrivate,
@@ -80,6 +97,12 @@ export class UALimitAlarmImplBase extends UAAlarmConditionImplBase implements UA
             options.optionals.push("LowLowLimit");
             options.optionals.push("LowLowState");
             count++;
+        }
+        if (options.onDelay !== undefined && options.onDelay > 0) {
+            options.optionals.push("OnDelay");
+        }
+        if (options.offDelay !== undefined && options.offDelay > 0) {
+            options.optionals.push("OffDelay");
         }
 
         // xx assert(options.optionals,"must provide an optionals");
@@ -158,11 +181,13 @@ export class UALimitAlarmImplBase extends UAAlarmConditionImplBase implements UA
         }
         if (dataValue.statusCode.isNotGood() && !dataValue.statusCode.equals(StatusCodes.UncertainInitialValue)) {
             // genuinely bad status (not the initial uncertain state) → no specific limit state, alarm inactive
+            this._cancelDelay();
             this.signalNewCondition(null, false, "Input node value is not good");
             return;
         }
         if (dataValue.value.dataType === DataType.Null) {
             // input not yet set → no specific limit state, alarm inactive
+            this._cancelDelay();
             this.signalNewCondition(null, false, "Input node value is null");
             return;
         }
@@ -189,6 +214,71 @@ export class UALimitAlarmImplBase extends UAAlarmConditionImplBase implements UA
      */
     public _setStateBasedOnInputValue(value: number): void {
         this.setStateBasedOnInputValue(value);
+    }
+
+    /**
+     * Applies OnDelay and OffDelay (OPC 10000-9, AlarmConditionType) to a change of the active state.
+     *
+     * A concrete limit alarm calls this when its input asks for a new limit state, before it
+     * signals the new condition. It returns true when the change may be applied now. It returns
+     * false while the input has not stayed in its new range for the OnDelay (inactive to active)
+     * or the OffDelay (active to inactive): the alarm then keeps its state, and evaluates the
+     * input again when the delay ends.
+     *
+     * A change that keeps the active state (for example High to HighHigh) is applied at once and
+     * cancels a pending delay, because the input went back before the delay ended. Without an
+     * OnDelay or OffDelay property, or with a value of 0, every change is applied at once.
+     *
+     * @internal
+     */
+    public admitActiveStateChange(isActive: boolean): boolean {
+        if (applyingDelay.has(this)) {
+            return true;
+        }
+        const currentlyActive = !!this.activeState.getValue();
+        if (isActive === currentlyActive) {
+            this._cancelDelay();
+            return true;
+        }
+        const delay = _readDelay(isActive ? this.onDelay : this.offDelay);
+        if (delay <= 0) {
+            this._cancelDelay();
+            return true;
+        }
+        const pending = pendingDelays.get(this);
+        if (pending && pending.isActive === isActive) {
+            // the input is still in its new range: wait for the delay that runs
+            return false;
+        }
+        this._cancelDelay();
+        const timer = setTimeout(() => {
+            pendingDelays.delete(this);
+            if (!this.getEnabledState()) {
+                return;
+            }
+            applyingDelay.add(this);
+            try {
+                this.updateState();
+            } finally {
+                applyingDelay.delete(this);
+            }
+        }, delay);
+        pendingDelays.set(this, { timer, isActive });
+        return false;
+    }
+
+    /** @internal */
+    public _cancelDelay(): void {
+        const pending = pendingDelays.get(this);
+        if (pending) {
+            clearTimeout(pending.timer);
+            pendingDelays.delete(this);
+        }
+    }
+
+    public dispose(): void {
+        this._cancelDelay();
+        super.dispose();
     }
 
     /** @internal */
@@ -235,7 +325,7 @@ export type UALimitAlarmImpl = UALimitAlarmImplBase;
  */
 export type LimitAlarmInitializationOptions = Pick<
     Partial<InstantiateLimitAlarmOptions>,
-    "highHighLimit" | "highLimit" | "lowLimit" | "lowLowLimit"
+    "highHighLimit" | "highLimit" | "lowLimit" | "lowLowLimit" | "onDelay" | "offDelay"
 > & {
     inputNode: UAVariable | NodeId;
 };
@@ -297,6 +387,13 @@ export function _initialize_limit_alarm_node(
     if (Object.hasOwn(options, "lowLowLimit") && options.lowLowLimit !== undefined) {
         alarmNode.setLowLowLimit(options.lowLowLimit);
     }
+    // OnDelay and OffDelay are read when the active state changes, so a later write takes effect
+    if (options.onDelay !== undefined && options.onDelay > 0) {
+        alarmNode.onDelay?.setValueFromSource({ dataType: DataType.Double, value: options.onDelay });
+    }
+    if (options.offDelay !== undefined && options.offDelay > 0) {
+        alarmNode.offDelay?.setValueFromSource({ dataType: DataType.Double, value: options.offDelay });
+    }
 
     /*
      * The InputNode Property provides the NodeId of the Variable the Value of which is used as
@@ -312,4 +409,10 @@ export function _initialize_limit_alarm_node(
     alarmNode._watchLimits();
 
     return alarmNode;
+}
+
+/** The value of an OnDelay or OffDelay property in milliseconds; 0 when it is absent or not a positive number. */
+function _readDelay(property: UAProperty<number, DataType.Double> | undefined): number {
+    const value = property?.readValue().value.value;
+    return typeof value === "number" && value > 0 ? value : 0;
 }

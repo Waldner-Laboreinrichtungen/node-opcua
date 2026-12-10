@@ -10,4 +10,17 @@ export interface InstantiateLimitAlarmOptions extends InstantiateAlarmConditionO
     lowLowLimit?: number;
 
     inputNode: UAVariable | NodeId;
+
+    /**
+     * OnDelay of the alarm, in milliseconds (OPC 10000-9, AlarmConditionType).
+     * The input must stay in an alarm range for this time before the alarm becomes active.
+     * When given and greater than 0, the alarm gets the optional OnDelay property.
+     */
+    onDelay?: number;
+    /**
+     * OffDelay of the alarm, in milliseconds (OPC 10000-9, AlarmConditionType).
+     * The input must stay out of all alarm ranges for this time before the alarm becomes inactive.
+     * When given and greater than 0, the alarm gets the optional OffDelay property.
+     */
+    offDelay?: number;
 }

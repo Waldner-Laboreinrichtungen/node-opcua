@@ -184,7 +184,12 @@ export class UANonExclusiveLimitAlarmImplBase extends UALimitAlarmImpl implement
             return this.getLowLowLimit() > value;
         });
 
-        if (count > 0) {
+        if (count === 0) {
+            // the input is in the range of the current states: a pending OnDelay or OffDelay ends
+            this._cancelDelay();
+            return;
+        }
+        if (this.admitActiveStateChange(isActive)) {
             this._signalNewCondition2(states, isActive, value.toFixed(3));
         }
     }
