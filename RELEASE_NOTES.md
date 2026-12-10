@@ -4,6 +4,8 @@
     (OPC 10000-11). `HistoryRead` with `ReadEventDetails` on the object reads the events that went through it. Without
     a historian of its own, the node keeps the events in memory. A `historyRead` on an object without event history
     gives `BadHistoryOperationUnsupported`.
+  - server: a server with mDNS registration only (`registerServerMethod: RegisterServerMethod.MDNS`) announces the host
+    name and the path of its endpoint URL. Before, it announced a placeholder host name and the path "/".
 
 ## Release 2.192.0
 

@@ -5,9 +5,31 @@
 
 import { EventEmitter } from "node:events";
 import { assert } from "node-opcua-assert";
+import { getFullyQualifiedDomainName } from "node-opcua-hostname";
 import { BonjourHolder } from "node-opcua-service-discovery";
 import { OPCUABaseServer } from "./base_server.js";
 import { type IRegisterServerManager, RegisterServerManagerStatus } from "./i_register_server_manager.js";
+
+/**
+ * The host name and the path that announce an endpoint URL on mDNS.
+ *
+ * The host comes from the URL; when the URL has no host, the fully qualified domain name of
+ * this computer is used. The path is "/" when the URL has none.
+ */
+export function mdnsHostAndPathFromEndpointUrl(endpointUrl: string | null | undefined): { host: string; path: string } {
+    let host = "";
+    let path = "";
+    if (endpointUrl) {
+        try {
+            const url = new URL(endpointUrl);
+            host = url.hostname;
+            path = url.pathname;
+        } catch {
+            // not a URL: use the defaults
+        }
+    }
+    return { host: host || getFullyQualifiedDomainName(), path: path || "/" };
+}
 
 /**
  * a RegisterServerManager that declare the server the OPCUA Bonjour service
@@ -46,19 +68,20 @@ export class RegisterServerManagerMDNSONLY extends EventEmitter implements IRegi
         /* c8 ignore stop */
         assert(this.server instanceof OPCUABaseServer);
 
-        const host = "TODO-find how to extract hostname";
         const capabilities = this.server.capabilitiesForMDNS;
         if (!this.server.serverInfo.applicationUri) {
             throw new Error("internal error: expecting a valid applicationUri");
         }
         const name = this.server.serverInfo.applicationUri;
-        const port = this.server.endpoints[0].port;
+        const endpoint = this.server.endpoints[0];
+        const port = endpoint.port;
+        const { host, path } = mdnsHostAndPathFromEndpointUrl(endpoint.endpointDescriptions()[0]?.endpointUrl);
 
         this._state = RegisterServerManagerStatus.REGISTERING;
         await this.bonjour.announcedOnMulticastSubnet({
             capabilities: capabilities,
             name: name,
-            path: "/", // <- to do
+            path,
             host,
             port: port
         });
