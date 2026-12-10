@@ -26,6 +26,7 @@ _test_generated_
 *.swp
 *.tgz
 *.tsbuildinfo
+.env
 *#
 *~
 bin/.history*

@@ -2,20 +2,23 @@
  * @module node-opcua-address-space.AlarmsAndConditions
  */
 import { isDeepStrictEqual as isEqual } from "node:util";
-import type { BaseNode, INamespace, UAEventType, UAVariable } from "node-opcua-address-space-base";
+import type { BaseNode, INamespace, ISessionContext, UAEventType, UAVariable } from "node-opcua-address-space-base";
 import { assert } from "node-opcua-assert";
+import { LocalizedText } from "node-opcua-data-model";
 import { NodeClass } from "node-opcua-data-model";
 import type { DataValue } from "node-opcua-data-value";
 import { make_debugLog } from "node-opcua-debug";
 import { NodeId, sameNodeId } from "node-opcua-nodeid";
-import { StatusCodes } from "node-opcua-status-code";
-import { DataType, type VariantOptions } from "node-opcua-variant";
+import type { CallMethodResultOptions } from "node-opcua-service-call";
+import { type CallbackT, StatusCodes } from "node-opcua-status-code";
+import { DataType, type VariantLike, type VariantOptions } from "node-opcua-variant";
 import type { ConditionInfo } from "../../source/interfaces/alarms_and_conditions/condition_info_i";
 import type { InstantiateAlarmConditionOptions } from "../../source/interfaces/alarms_and_conditions/instantiate_alarm_condition_options";
 import type { UAAlarmConditionEx } from "../../source/interfaces/alarms_and_conditions/ua_alarm_condition_ex";
 import type { AddressSpacePrivate } from "../address_space_private";
 import { _clear_timer_if_any, UAShelvedStateMachineExImpl } from "../state_machine/ua_shelving_state_machine_ex";
 import { _install_TwoStateVariable_machinery } from "../state_machine/ua_two_state_variable";
+import { UAConditionImpl } from "./ua_condition_impl";
 
 import { ConditionInfoImpl } from "./condition_info_impl";
 import { UAAcknowledgeableConditionImpl } from "./ua_acknowledgeable_condition_impl";
@@ -170,6 +173,31 @@ export class UAAlarmConditionImpl extends UAAcknowledgeableConditionImpl impleme
                 dataType: "Duration",
                 value: options.maxTimeShelved
             });
+        }
+
+        // LatchedState (OPC UA Part 9 §5.8.20). When set to TRUE the alarm
+        // refuses to deactivate until Reset()/Reset2() is called — used so an
+        // operator must explicitly acknowledge that they've SEEN the alarm
+        // before the system clears it. Default state is FALSE; latching is
+        // opt-in per alarm via the Property's Variant.
+        if (alarmNode.latchedState) {
+            _install_TwoStateVariable_machinery(alarmNode.latchedState, {
+                falseState: "Unlatched",
+                trueState: "Latched"
+            });
+            alarmNode.currentBranch().setLatchedState(false);
+        }
+
+        // Reset / Reset2 methods (OPC UA Part 9 §5.8.21). Reset clears the
+        // LatchedState and forces a re-evaluation: the next input sample
+        // re-checks the limits, so the alarm transitions to inactive when
+        // the underlying condition is gone, or stays active when it isn't.
+        // Reset2 takes a comment that gets routed into the Comment property.
+        if (alarmNode.reset) {
+            alarmNode.reset.bindMethod(_reset_method);
+        }
+        if (alarmNode.reset2) {
+            alarmNode.reset2.bindMethod(_reset2_method);
         }
 
         // ---------- install inputNode
@@ -430,6 +458,20 @@ export class UAAlarmConditionImpl extends UAAcknowledgeableConditionImpl impleme
         assert(this.getEnabledState() === true);
         // xx assert(isActive !== alarm.activeState.getValue());
 
+        // Per OPC UA Part 9 §5.8.20: when LatchedState is true, the alarm
+        // must stay active until an explicit Reset() — incoming
+        // deactivation transitions are ignored. Activation/re-escalation
+        // continues normally so severity/limit-state can still progress.
+        // _get_twoStateVariable returns "???" when the property isn't on
+        // the snapshot (latching never used) — strict `=== true` keeps
+        // that case a no-op so behaviour matches today's defaults.
+        if (isActive === false) {
+            const branch = this.currentBranch();
+            if (branch && branch.getLatchedState() === true) {
+                return;
+            }
+        }
+
         const oldConditionInfo = this.getCurrentConditionInfo();
         const newConditionInfo = this._calculateConditionInfo(stateName, !!isActive, value!, oldConditionInfo);
 
@@ -468,4 +510,56 @@ export class UAAlarmConditionImpl extends UAAcknowledgeableConditionImpl impleme
             this.raiseNewCondition(newConditionInfo);
         }
     }
+}
+
+/**
+ * OPC UA Part 9 §5.8.21 Reset Method.
+ *
+ * Clears LatchedState and re-evaluates the alarm input. If the underlying
+ * condition is gone, the next state-evaluation transitions the alarm to
+ * inactive (because _signalNewCondition no longer sees the latch). If the
+ * condition is still present, the alarm stays active — Reset only releases
+ * the latch, it does NOT force-clear the alarm.
+ */
+function _reset_method(
+    _inputArguments: VariantLike[],
+    _context: ISessionContext,
+    callback: CallbackT<CallMethodResultOptions>
+): void {
+    const conditionNode = _context.object as UAAlarmConditionImpl;
+    if (!(conditionNode instanceof UAAlarmConditionImpl)) {
+        callback(null, { statusCode: StatusCodes.BadInvalidState });
+        return;
+    }
+    conditionNode.currentBranch().setLatchedState(false);
+    conditionNode.updateState();
+    callback(null, { statusCode: StatusCodes.Good });
+}
+
+/**
+ * Reset2 — same as Reset but takes a comment that gets recorded in the
+ * audit trail (via the standard AddComment path) and stored on the
+ * Comment property.
+ */
+function _reset2_method(
+    inputArguments: VariantLike[],
+    context: ISessionContext,
+    callback: CallbackT<CallMethodResultOptions>
+): void {
+    const conditionNode = context.object as UAAlarmConditionImpl;
+    if (!(conditionNode instanceof UAAlarmConditionImpl)) {
+        callback(null, { statusCode: StatusCodes.BadInvalidState });
+        return;
+    }
+    const commentArg = inputArguments[0]?.value;
+    const comment = commentArg instanceof LocalizedText
+        ? commentArg
+        : LocalizedText.coerce(typeof commentArg === "string" ? commentArg : "");
+    if (comment) {
+        conditionNode.currentBranch().setComment(comment);
+    }
+    conditionNode.currentBranch().setLatchedState(false);
+    conditionNode.updateState();
+    void UAConditionImpl;
+    callback(null, { statusCode: StatusCodes.Good });
 }

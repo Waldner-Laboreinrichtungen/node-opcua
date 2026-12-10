@@ -923,7 +923,16 @@ export class UAVariableImpl extends BaseNodeImpl implements UAVariable {
                     }
                 }
                 try {
-                    this._internal_set_dataValue(dataValue, indexRange);
+                    if (!this._timestamped_set_func) {
+                        this._internal_set_dataValue(dataValue, indexRange);
+                    } else {
+                        debugLog(
+                            "UAVariable#writeValue: skipping _internal_set_dataValue because a custom timestamped_set is bound — the binding owns $dataValue",
+                            " nodeId=", this.nodeId.toString(),
+                            " browseName=", this.browseName.toString(),
+                            " statusCode=", statusCode1?.toString()
+                        );
+                    }
                 } catch (err) {
                     if (types.isNativeError(err)) {
                         warningLog(err.message);
